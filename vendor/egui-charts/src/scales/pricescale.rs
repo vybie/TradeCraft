@@ -470,6 +470,13 @@ impl PriceScale {
         self.manual = true;
     }
 
+    #[cfg(feature = "widget")]
+    pub(crate) fn set_automatic_range(&mut self, min: f64, max: f64) {
+        if !self.manual && min < max && (max - min).is_finite() {
+            self.range = PriceRange::new(min, max);
+        }
+    }
+
     /// Scales the range by `factor` (above 1 zooms out) around the scale value
     /// `anchor`, which keeps its position on screen, and switches to manual.
     /// `anchor` is in the units of the transform the last fit returned.
