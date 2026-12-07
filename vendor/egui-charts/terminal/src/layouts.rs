@@ -214,7 +214,7 @@ impl Terminal {
         }
         let previous = self.top_toolbar.layout_menu.curr_layout.clone();
         if let Some((name, layout)) = self.top_toolbar.layout_menu.poll(ctx) {
-            self.restore_layout(name, layout);
+            self.restore_layout(name, layout, true);
         } else if self.top_toolbar.layout_menu.curr_layout != previous
             && let Some(name) = &self.top_toolbar.layout_menu.curr_layout
         {
@@ -744,7 +744,7 @@ impl Terminal {
         let selected = value.get("selected").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
         for (index, (name, layout, active)) in decoded.into_iter().enumerate() {
             if index > 0 && !self.new_layout(None) { return Err("Could not create tab".into()); }
-            self.restore_layout(name, layout);
+            self.restore_layout(name, layout, false);
             if active < self.charts.len() { self.activate_slot(active); }
         }
         self.select_layout(selected.min(tabs.len() - 1));
@@ -761,7 +761,7 @@ impl Terminal {
     }
 
     /// Shows a stored layout in the current tab, which takes its name.
-    fn restore_layout(&mut self, name: String, layout: SavedLayout) {
+    fn restore_layout(&mut self, name: String, layout: SavedLayout, keep_viewport: bool) {
         if let Some(index) = self.layouts.tabs.iter().position(|tab| tab.name == name)
             && index != self.layouts.tab
         {
@@ -795,6 +795,9 @@ impl Terminal {
                     return;
                 }
                 Ok(skipped) => skipped_drawings += skipped.len(),
+            }
+            if keep_viewport {
+                chart.keep_restored_viewport();
             }
             chart.set_study_limit(source.study_limit());
             chart.set_price_targets_visible(source.price_targets_visible());

@@ -95,6 +95,7 @@ impl Chart {
             scroll_start_pos: None,
             scroll_start_offset: None,
             prev_width: None,
+            opening_view: Default::default(),
             desired_visible_bars: None,
             last_visible_bars: 0,
             apply_visible_bars_once: false,

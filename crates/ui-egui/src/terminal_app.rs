@@ -1,12 +1,24 @@
 use crate::terminal_feed::Feed;
 use crate::terminal_storage::FileStorage;
 use crate::window_settings::WindowSettings;
+use egui_charts::config::KeyboardAction;
 use egui_charts::model::Timeframe;
-use egui_charts::ui::top_toolbar::TopToolbarAction;
-use egui_charts_terminal::Terminal;
+use egui_charts::ui::top_toolbar::{LayoutAction, TopToolbarAction};
+use egui_charts::widget::ShortcutRequest;
+use egui_charts_terminal::{Action, Terminal};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tradecraft_providers::settings::{Provider, Settings};
+
+fn saves_chart_view(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::TopToolbar(TopToolbarAction::Save)
+            | Action::TopToolbar(TopToolbarAction::Layout(LayoutAction::Save | LayoutAction::SaveAs(_)))
+            | Action::Layout(LayoutAction::Save | LayoutAction::SaveAs(_))
+            | Action::Shortcut(ShortcutRequest::Action(KeyboardAction::SaveLayout))
+    )
+}
 
 #[derive(Debug)]
 enum QuitState {
@@ -262,7 +274,8 @@ impl TerminalApp {
             .with_symbol_search(feed.clone())
             .with_quotes(feed)
             .with_storage(storage)
-            .with_alerts(alerts);
+            .with_alerts(alerts)
+            .with_intercept(saves_chart_view);
         terminal.set_force_session_control(true);
         terminal.set_script_manager_available(true);
         terminal.set_time_controls_in_tabs(true);
@@ -603,10 +616,24 @@ impl TerminalApp {
                     options.tooltip.enabled = false;
                     chart.set_chart_options(options);
                 }
+                chart.prepare_opening_view(crate::terminal_storage::load_chart_view);
                 chart.show(ui)
             })
         }).inner;
         for action in actions {
+            if saves_chart_view(&action) {
+                let chart = self.terminal.chart();
+                if let Some(view) = chart.capture_viewport() {
+                    let symbol = chart.symbol();
+                    let message = match crate::terminal_storage::save_chart_view(symbol, chart.timeframe(), view) {
+                        Ok(()) => format!("Chart view saved for {symbol}"),
+                        Err(error) => format!("Could not save chart view for {symbol}: {error}"),
+                    };
+                    self.terminal.toast(message);
+                }
+                let _ = self.terminal.run(action);
+                continue;
+            }
             if matches!(action, egui_charts_terminal::Action::TopToolbar(TopToolbarAction::Host(ref id)) if id == "options") {
                 self.options.open_for(self.terminal.chart().symbol(), self.settings);
             }
@@ -715,6 +742,66 @@ fn sync_interval_capabilities(terminal: &mut Terminal) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chart_view_centers_new_symbols_and_restores_saved_scale() {
+        use egui_charts::model::{Bar, BarData};
+
+        let bars = (0..100)
+            .map(|index| {
+                let time = chrono::DateTime::from_timestamp(1_700_000_000 + 60 * index, 0).unwrap();
+                Bar::new(time, 100.0, 101.0, 100.0, 101.0, 1.0)
+            })
+            .collect();
+        let mut chart = egui_charts::Chart::new(BarData::from_bars(bars));
+        let ctx = egui::Context::default();
+        let draw = |chart: &mut egui_charts::Chart, time| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))),
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| chart.show(ui));
+            });
+            output.textures_delta.clear();
+        };
+        chart.set_symbol("SPY");
+        chart.prepare_opening_view(|_, _| None);
+        draw(&mut chart, 0.0);
+        draw(&mut chart, 0.1);
+        let plot = chart.get_chart_mapping();
+        let latest = chart.state().shown().len() - 1;
+        let x = chart.state().time_scale().idx_to_coord(latest, plot.rect.left(), plot.rect.width());
+        assert!((x - plot.rect.center().x).abs() < 1.0);
+        assert!((plot.price.price_to_y(100.5) - plot.rect.center().y).abs() < 1.0);
+        let height = plot.price.price_to_y(100.0) - plot.price.price_to_y(101.0);
+        assert!((plot.rect.height() * 0.07..plot.rect.height() * 0.1).contains(&height));
+        assert!(!chart.state().price_scale().is_manual());
+
+        chart.apply_synced_time_scale(12.0, -4.0);
+        chart.price_scale_mut().set_range(95.0, 104.0);
+        draw(&mut chart, 0.2);
+        assert_eq!(chart.get_time_scale_state(), (12.0, -4.0));
+        let saved = chart.capture_viewport().unwrap();
+        let saved = serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+
+        chart.set_symbol("QQQ");
+        chart.prepare_opening_view(|symbol, _| {
+            assert_eq!(symbol, "QQQ");
+            None
+        });
+        draw(&mut chart, 0.3);
+        assert_ne!(chart.get_time_scale_state(), (12.0, -4.0));
+        assert!(!chart.state().price_scale().is_manual());
+
+        chart.set_symbol("SPY");
+        chart.prepare_opening_view(|_, _| Some(saved));
+        draw(&mut chart, 0.4);
+        assert_eq!(chart.get_time_scale_state(), (12.0, -4.0));
+        let price = chart.get_chart_mapping().price.range();
+        assert_eq!((price.min, price.max), (95.0, 104.0));
+    }
     use egui_charts::data::{Datafeed, HistoryPage, HistoryRequest, Reply};
     use egui_kittest::kittest::Queryable;
 
