@@ -84,6 +84,8 @@ mod events;
 mod feed;
 mod marks;
 mod merge;
+mod opening_view;
+pub use opening_view::ChartViewport;
 mod signals;
 mod targets;
 #[cfg(feature = "drawings")]
@@ -261,6 +263,7 @@ pub struct Chart {
     pub(crate) scroll_start_offset: Option<f64>,
     /// Previous widget width for resize handling (UI state only)
     pub(crate) prev_width: Option<f32>,
+    opening_view: opening_view::OpeningView,
     /// Bar spacing when a time-axis drag began or was last rebased (UI state only)
     pub(crate) scroll_start_spacing: Option<f32>,
     /// Apply external start-index once to time scale (UI state only)

@@ -244,6 +244,14 @@ impl TimeScale {
             }) as f32
     }
 
+    #[cfg(feature = "widget")]
+    pub(crate) fn center_on_live_bar(&mut self, index: usize) {
+        let offset = self.position(index as f64) - self.base_idx() as f64
+            + (f64::from(self.width) / 2.0 - 1.0) / self.bar_spacing - 0.5;
+        self.live_right_offset_pixels = Some((offset * self.bar_spacing) as f32);
+        self.scroll_to_realtime();
+    }
+
     /// Set the width of the chart area (must be called when chart resizes).
     /// Non-finite values are ignored.
     pub fn set_width(&mut self, width: f32) {

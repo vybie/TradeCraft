@@ -539,6 +539,7 @@ impl Chart {
         // to calculate constraint bounds. Without this, drawings drift during zoom
         // because constraints are calculated with stale width values.
         self.apply_timescale_config(chart_width);
+        self.apply_opening_time_scale(chart_rect);
         self.advance_scroll_animation(ui);
 
         let navigation_rect = self.navigation_rect(ui, chart_rect);
@@ -1198,6 +1199,7 @@ impl Chart {
             series_values,
         );
         drop(heikin_ashi);
+        self.apply_opening_price_scale(transform);
         let data_range = fit.price_range;
         primitive_margins.merge(fit.margins);
         if self.main_series_visible && time_based {

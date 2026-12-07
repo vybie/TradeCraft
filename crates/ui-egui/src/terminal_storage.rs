@@ -1,6 +1,8 @@
 use egui_charts::{
     data::{FeedError, Reply},
+    model::Timeframe,
     services::{Revision, SaveOutcome, Storage, StoreKind, Versioned},
+    widget::ChartViewport,
 };
 use std::{
     io::Read,
@@ -95,6 +97,29 @@ fn decode(s: &str) -> Option<String> {
 }
 fn path(kind: StoreKind, name: &str) -> Result<PathBuf, FeedError> {
     Ok(root(kind)?.join(encode(name)?))
+}
+
+fn chart_view_path(symbol: &str, interval: Option<Timeframe>) -> Result<PathBuf, FeedError> {
+    let interval = interval.map(|interval| interval.as_str().into_owned());
+    let interval = interval.as_deref().unwrap_or("none");
+    path(StoreKind::Settings, &format!("tradecraft-chart-view/{interval}/{symbol}"))
+}
+
+pub(crate) fn load_chart_view(symbol: &str, interval: Option<Timeframe>) -> Option<ChartViewport> {
+    let document = read(&chart_view_path(symbol, interval).ok()?).ok()??;
+    serde_json::from_str(&document).ok()
+}
+
+pub(crate) fn save_chart_view(
+    symbol: &str,
+    interval: Option<Timeframe>,
+    view: ChartViewport,
+) -> Result<(), FeedError> {
+    let path = chart_view_path(symbol, interval)?;
+    std::fs::create_dir_all(root(StoreKind::Settings)?).map_err(error)?;
+    let _lock = document_lock(&path)?;
+    let document = serde_json::to_string(&view).map_err(|e| FeedError::Other(e.to_string()))?;
+    write_atomic(&path, &document)
 }
 fn error(e: std::io::Error) -> FeedError {
     FeedError::Other(format!("Storage: {e}"))

@@ -210,7 +210,7 @@ impl Terminal {
     }
 
     /// Shows `message` briefly.
-    pub(super) fn toast(&mut self, message: impl Into<String>) {
+    pub fn toast(&mut self, message: impl Into<String>) {
         self.toasts.info(message);
     }
 
