@@ -23,6 +23,7 @@ fn known_name(base: &str) -> Option<&'static str> {
         "DOT" => Some("Polkadot"),
         "LINK" => Some("Chainlink"),
         "LTC" => Some("Litecoin"),
+        "NANO" => Some("Nano"),
         "USDT" => Some("Tether"),
         "USDC" => Some("USD Coin"),
         _ => None,
@@ -214,6 +215,14 @@ mod tests {
             select_markets(&pairs, "KRAKEN:SOL/USD1", &names),
             ["SOL/USD1"]
         );
+    }
+
+    #[test]
+    fn seeded_names_find_nano_before_any_lookup() {
+        let pairs = ["NANO/EUR", "NANO/USD", "BTC/USD"].map(str::to_owned);
+        let names = HashMap::new();
+        assert_eq!(select_markets(&pairs, "nano", &names), ["NANO/USD"]);
+        assert_eq!(cached_name("NANO").as_deref(), Some("Nano"));
     }
 
     #[test]
